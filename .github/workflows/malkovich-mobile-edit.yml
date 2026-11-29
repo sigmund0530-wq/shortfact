@@ -1,0 +1,75 @@
+name: John Malkovich iPhone-compatible review edit and exact cut bundle
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/malkovich-mobile-edit.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  edit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download GQ source cuts from existing original-publisher acquisition
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 46261882878
+          name: malkovich-gq-six-chapters
+          path: malkovich_recovered/gq_six
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download CBS original-publisher excerpt
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 46261672364
+          name: malkovich-editorial-CBS_2026
+          path: malkovich_recovered/cbs
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download PBS archival excerpt
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 46261672364
+          name: malkovich-editorial-PBS_1987
+          path: malkovich_recovered/pbs
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download Creative Commons 2012 interview
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 46256067588
+          name: malkovich-2012-cc-original
+          path: malkovich_recovered/french
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download machine-assisted speech transcript working data
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 46262340202
+          name: malkovich-source-transcripts
+          path: malkovich_recovered/asr
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install FFmpeg and rebuild without paid APIs
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-cjk
+          cp .github/scripts/malkovich_rebuild_mobile.py malkovich_recovered/rebuild_mobile.py
+          python3 -u malkovich_recovered/rebuild_mobile.py
+          ffprobe -v error -show_entries stream=codec_name,profile,pix_fmt,width,height -show_entries format=duration,size -of default=noprint_wrappers=1 malkovich_recovered/mobile_final/MALKOVICH_iPhone_KR_EN_13m51.mp4
+      - name: Preserve iPhone MP4 for 90 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: MALKOVICH-iPHONE-KR-EN-MP4
+          path: malkovich_recovered/mobile_final/MALKOVICH_iPhone_KR_EN_13m51.mp4
+          retention-days: 90
+          compression-level: 0
+          if-no-files-found: error
+      - name: Preserve exact used source clips and editable project for 90 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: MALKOVICH-EXACT-CUTS-PROJECT
+          path: malkovich_recovered/mobile_final/MALKOVICH_EXACT_USED_SOURCE_CUTS.zip
+          retention-days: 90
+          compression-level: 0
+          if-no-files-found: error
