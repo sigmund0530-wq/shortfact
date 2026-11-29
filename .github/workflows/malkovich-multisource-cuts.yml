@@ -1,0 +1,67 @@
+name: John Malkovich cross-host editorial clip acquisition
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/malkovich-multisource-cuts.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  excerpt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: GQ_2024
+            url: https://www.gq.com/video/watch/iconic-characters-john-malkovich-breaks-down-his-most-iconic-characters
+            from: '00:07:52'
+            length: '00:02:38'
+          - id: CBS_2026
+            url: https://www.cbsnews.com/video/john-malkovich-60-minutes-video-2026-11-15/
+            from: '00:10:40'
+            length: '00:02:39'
+          - id: PBS_1987
+            url: https://www.pbs.org/video/chicago-tonight-january-31-2013-web-extra-john-malkovich-john-callaway/
+            from: '00:00:00'
+            length: '00:01:50'
+    steps:
+      - name: Install yt-dlp
+        run: |
+          python3 -m venv /tmp/ydl
+          /tmp/ydl/bin/pip install --quiet --upgrade yt-dlp
+          ffmpeg -version | head -1
+      - name: Download source temporarily and produce limited review excerpt
+        shell: bash
+        env:
+          TARGET_URL: ${{ matrix.url }}
+          TARGET_ID: ${{ matrix.id }}
+          TARGET_FROM: ${{ matrix.from }}
+          TARGET_LENGTH: ${{ matrix.length }}
+        run: |
+          set -euo pipefail
+          mkdir -p intake selected
+          /tmp/ydl/bin/yt-dlp --no-playlist --no-warnings --retries 3 --fragment-retries 3 \
+            -f 'b[height<=480]/bv*[height<=480]+ba/best' -S 'res:480,ext:mp4:m4a' \
+            --merge-output-format mp4 --remux-video mp4 --max-filesize 450M \
+            -o 'intake/%(id)s.%(ext)s' "$TARGET_URL"
+          src="$(find intake -maxdepth 1 -type f -name '*.mp4' -print -quit)"
+          test -n "$src"
+          ffmpeg -nostdin -hide_banner -v error -y -ss "$TARGET_FROM" -i "$src" \
+            -t "$TARGET_LENGTH" -vf 'scale=854:480:force_original_aspect_ratio=decrease,pad=854:480:(ow-iw)/2:(oh-ih)/2,setsar=1' \
+            -c:v libx264 -preset veryfast -crf 23 -c:a aac -b:a 128k \
+            -movflags +faststart "selected/${TARGET_ID}_review.mp4"
+          ffprobe -v error -show_entries format=duration,size -of default=noprint_wrappers=1 "selected/${TARGET_ID}_review.mp4"
+          printf 'Source: %s\\nSource start: %s\\nRequested excerpt duration: %s\\nRights: original publisher; not cleared for public reuse. Internal editorial inspection only.\\n' \
+            "$TARGET_URL" "$TARGET_FROM" "$TARGET_LENGTH" > "selected/${TARGET_ID}_provenance.txt"
+          sha256sum "selected/${TARGET_ID}_review.mp4"
+          rm -f intake/*
+      - name: Upload limited review excerpt only
+        uses: actions/upload-artifact@v4
+        with:
+          name: malkovich-editorial-${{ matrix.id }}
+          path: selected/
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
