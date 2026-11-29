@@ -1,0 +1,51 @@
+name: John Malkovich GQ chapter-specific editorial cuts
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/malkovich-gq-chapters.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  chapters:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - name: Install video tooling
+        run: |
+          python3 -m venv /tmp/ydl
+          /tmp/ydl/bin/pip install --quiet --upgrade yt-dlp
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+      - name: Download original transiently and cut six meaningful chapters
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tmp_media cuts
+          /tmp/ydl/bin/yt-dlp --no-playlist --no-warnings --retries 3 --fragment-retries 4 \
+            -f best --max-filesize 900M \
+            -o 'tmp_media/%(id)s.%(ext)s' \
+            'https://www.gq.com/video/watch/iconic-characters-john-malkovich-breaks-down-his-most-iconic-characters'
+          src="$(find tmp_media -maxdepth 1 -type f -print -quit)"
+          echo "SOURCE_BYTES=$(wc -c < "$src")"
+          ffprobe -v error -show_entries format=duration,size -of default=noprint_wrappers=1 "$src"
+          begins=(00:00:19 00:07:52 00:19:35 00:25:26 00:29:01 00:33:30)
+          lengths=(00:02:51 00:02:58 00:01:50 00:02:09 00:02:19 00:02:00)
+          labels=(Being_John_Malkovich Con_Air Dangerous_Liaisons Burn_After_Reading Shadow_of_Vampire The_New_Look)
+          for i in "${!begins[@]}"; do
+            ffmpeg -nostdin -hide_banner -v error -y -ss "${begins[$i]}" -i "$src" \
+              -t "${lengths[$i]}" -vf 'scale=854:480:force_original_aspect_ratio=decrease,pad=854:480:(ow-iw)/2:(oh-ih)/2,setsar=1' \
+              -c:v libx264 -preset veryfast -crf 24 -c:a aac -b:a 112k -movflags +faststart \
+              "cuts/GQ_${labels[$i]}_review.mp4"
+            printf '%s,%s,%s,%s\\n' "${labels[$i]}" "${begins[$i]}" "${lengths[$i]}" 'GQ 2024; rights uncleared, internal review only' >> cuts/CUTS.txt
+          done
+          du -h cuts/*
+          rm -f "$src"
+      - name: Upload only edited excerpts for private review
+        uses: actions/upload-artifact@v4
+        with:
+          name: malkovich-gq-six-chapters
+          path: cuts/
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
