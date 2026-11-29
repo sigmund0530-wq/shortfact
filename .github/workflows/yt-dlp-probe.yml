@@ -1,0 +1,49 @@
+name: Free YouTube extraction probe
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/yt-dlp-probe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  youtube-extraction:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Install current yt-dlp in isolated virtual environment
+        run: |
+          python3 -m venv /tmp/ytdlp-venv
+          /tmp/ytdlp-venv/bin/pip install --disable-pip-version-check --upgrade yt-dlp
+          /tmp/ytdlp-venv/bin/yt-dlp --version
+
+      - name: Download 3-second sample of CC BY Blender Spring film
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          /tmp/ytdlp-venv/bin/yt-dlp --no-playlist --no-progress --socket-timeout 12 --retries 1 --fragment-retries 1 \
+            -f 'b[height<=360]/bv*[height<=360]+ba/b' \
+            --download-sections '*00:00:00-00:00:03' \
+            --merge-output-format mp4 \
+            -o 'out/%(id)s.%(ext)s' \
+            'https://www.youtube.com/watch?v=WhWc3b3KhnY'
+          video="$(find out -maxdepth 1 -type f -size +1024c | head -n 1)"
+          if [ -z "$video" ]; then
+            echo 'FAIL: no nonempty downloaded video'
+            exit 1
+          fi
+          ffprobe -v error -show_entries format=duration,size -of default=noprint_wrappers=1 "$video"
+          printf 'Source: Blender Studio Spring\nLicense: CC BY 4.0\nOfficial project: https://studio.blender.org/projects/spring/pages/about/\nYouTube: https://www.youtube.com/watch?v=WhWc3b3KhnY\n' > out/attribution.txt
+
+      - name: Upload verified sample for review
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: youtube-spring-3s-verified
+          path: out/
+          if-no-files-found: error
+          retention-days: 1
