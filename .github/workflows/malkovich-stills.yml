@@ -1,0 +1,54 @@
+name: Malkovich CC still-image sources
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/malkovich-stills.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch-stills:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Download individually attributed CC photographs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p stills credits
+          ua='shortfact-licensed-video-probe/1.0 (https://github.com/sigmund0530-wq/shortfact)'
+          curl -fL --silent --show-error --retry 2 --max-time 100 -A "$ua" \
+            -o stills/malkovich_2009_KVIFF.jpg \
+            'https://commons.wikimedia.org/wiki/Special:Redirect/file/John_Malkovich_KVIFF_Master_Class.jpg'
+          curl -fL --silent --show-error --retry 2 --max-time 100 -A "$ua" \
+            -o stills/malkovich_2023_Berlinale.jpg \
+            'https://commons.wikimedia.org/wiki/Special:Redirect/file/John_Malkovich%2C_2023.jpg'
+          curl -fL --silent --show-error --retry 2 --max-time 100 -A "$ua" \
+            -o stills/malkovich_2007_TIFF.jpg \
+            'https://commons.wikimedia.org/wiki/Special:Redirect/file/John_Malkovich_press_conference%2C_TIFF_2007.jpg'
+          file stills/*.jpg
+          sha256sum stills/*.jpg
+          test "$(wc -c < stills/malkovich_2009_KVIFF.jpg)" -gt 100000
+          test "$(wc -c < stills/malkovich_2023_Berlinale.jpg)" -gt 100000
+          test "$(wc -c < stills/malkovich_2007_TIFF.jpg)" -gt 100000
+
+      - name: Record source attribution and licenses
+        run: |
+          printf '%s\n' \
+            '2009 KVIFF: Petr Novák / Wikipedia, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:John_Malkovich_KVIFF_Master_Class.jpg' \
+            '2023 Berlinale: Elena Ternovaja, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:John_Malkovich,_2023.jpg' \
+            '2007 TIFF: Tom Tziros, CC BY 2.0, https://commons.wikimedia.org/wiki/File:John_Malkovich_press_conference,_TIFF_2007.jpg' \
+            > credits/stills-license.txt
+
+      - name: Upload CC stills
+        uses: actions/upload-artifact@v4
+        with:
+          name: malkovich-2007-2009-2023-stills
+          path: |
+            stills/
+            credits/
+          if-no-files-found: error
+          retention-days: 7
