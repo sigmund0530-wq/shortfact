@@ -1,0 +1,53 @@
+name: John Malkovich CC interview source
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/malkovich-source.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Download licensed John Malkovich interview
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p originals credits
+          curl --fail --location --show-error --silent --retry 2 --max-time 130 \
+            --user-agent 'shortfact-licensed-video-probe/1.0 (https://github.com/sigmund0530-wq/shortfact)' \
+            --output originals/Malkovich_2012_Les_Liaisons_dangereuses.webm \
+            'https://commons.wikimedia.org/wiki/Special:Redirect/file/John_Malkovich_-_Les_Liaisons_dangereuses.webm'
+          bytes="$(wc -c < originals/Malkovich_2012_Les_Liaisons_dangereuses.webm)"
+          test "$bytes" -gt 30000000
+          file originals/Malkovich_2012_Les_Liaisons_dangereuses.webm
+          sha256sum originals/Malkovich_2012_Les_Liaisons_dangereuses.webm
+          echo "SOURCE_BYTES=$bytes"
+
+      - name: Write attribution and reuse conditions
+        shell: bash
+        run: |
+          mkdir -p credits
+          printf '%s\n' \
+            'Source: https://commons.wikimedia.org/wiki/File:John_Malkovich_-_Les_Liaisons_dangereuses.webm' \
+            'Subject: John Malkovich, 2012 Les Liaisons dangereuses interview' \
+            'Director/attribution: Gary Sfez (Director)' \
+            'Original license: CC BY-SA 3.0 Unported' \
+            'License URL: https://creativecommons.org/licenses/by-sa/3.0/' \
+            'Derivative works must give attribution, link license, indicate changes, and follow ShareAlike' \
+            > credits/source-license.txt
+
+      - name: Upload immutable original and source credit
+        uses: actions/upload-artifact@v4
+        with:
+          name: malkovich-2012-cc-original
+          path: |
+            originals/
+            credits/
+          if-no-files-found: error
+          retention-days: 7
