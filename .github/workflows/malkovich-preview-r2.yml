@@ -20,7 +20,14 @@ jobs:
           name: MALKOVICH-iPHONE-KR-EN-MP4
           path: video
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Upload 78 MB unchanged MP4 using short-lived GitHub OIDC identity
+      - name: Retrieve the precise source-cut archive from GitHub Actions
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 46267332106
+          name: MALKOVICH-EXACT-CUTS-PROJECT
+          path: source
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Upload both archives using short-lived GitHub OIDC identity
         env:
           TARGET: https://malkovich-review-preview.sigmund0530.workers.dev/upload
           AUDIENCE: malkovich-preview-r2-20261129
@@ -44,6 +51,16 @@ jobs:
             -H "Content-Type: video/mp4" \
             --data-binary @"$file" \
             "$TARGET"
+          pack="source/MALKOVICH_EXACT_USED_SOURCE_CUTS.zip"
+          test -f "$pack"
+          unzip -t "$pack" >/dev/null
+          echo "Verified source bundle size $(stat -c%s "$pack") bytes"
+          curl --fail --show-error --silent --max-time 900 \
+            --request PUT \
+            -H "Authorization: Bearer $oidc" \
+            -H "Content-Type: application/zip" \
+            --data-binary @"$pack" \
+            "$TARGET"-sources
       - name: Verify Safari range playback response
         shell: bash
         run: |
@@ -55,4 +72,11 @@ jobs:
           grep -qi '^HTTP/.* 206' /tmp/malkovich-range-headers
           grep -qi '^content-type: video/mp4' /tmp/malkovich-range-headers
           grep -qi '^content-range: bytes 0-1/78073478' /tmp/malkovich-range-headers
-          echo "Verified live 206 Partial Content, video/mp4, 78,012,295 bytes."
+          echo "Verified live iPhone MP4 206 Partial Content, 78,073,478 bytes."
+          source_url="https://malkovich-review-preview.sigmund0530.workers.dev/v/d9418be1-271f-48a5-b2fb-623d1932f1bb/MALKOVICH_EXACT_USED_SOURCE_CUTS.zip"
+          curl --fail --silent --show-error -D /tmp/source-range-headers \
+            -H "Range: bytes=0-3" --output /tmp/source-first-four "$source_url"
+          test "$(wc -c </tmp/source-first-four)" -eq 4
+          grep -qi '^HTTP/.* 206' /tmp/source-range-headers
+          grep -qi '^content-type: application/zip' /tmp/source-range-headers
+          echo "Verified precise source ZIP 206 Partial Content."
