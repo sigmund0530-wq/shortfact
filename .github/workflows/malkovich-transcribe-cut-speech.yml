@@ -22,13 +22,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           run-id: 46261672364
-          name: malkovich-cbs-review
+          name: malkovich-editorial-CBS_2026
           path: clips/cbs
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/download-artifact@v4
         with:
           run-id: 46261672364
-          name: malkovich-pbs-review
+          name: malkovich-editorial-PBS_1987
           path: clips/pbs
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Install Whisper speech recognizer
