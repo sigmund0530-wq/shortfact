@@ -1,0 +1,43 @@
+name: John Malkovich source host accessibility probe
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/malkovich-host-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Install yt-dlp
+        run: |
+          python3 -m venv /tmp/malkovich-probe-venv
+          /tmp/malkovich-probe-venv/bin/python -m pip install --quiet --upgrade yt-dlp
+          /tmp/malkovich-probe-venv/bin/yt-dlp --version
+      - name: Check extractors for original publisher sites
+        shell: bash
+        run: |
+          set +e
+          urls=(
+            "https://www.gq.com/video/watch/iconic-characters-john-malkovich-breaks-down-his-most-iconic-characters"
+            "https://www.pbs.org/video/chicago-tonight-january-31-2013-web-extra-john-malkovich-john-callaway/"
+            "https://cineuropa.org/en/video/233459/rdID/232980/"
+            "https://vimeo.com/74214051"
+            "https://www.cbsnews.com/video/john-malkovich-60-minutes-video-2026-11-15/"
+            "https://www.youtube.com/watch?v=OUaBFGriuX8"
+            "https://www.youtube.com/watch?v=5IPxgEA1bgg"
+            "https://www.youtube.com/watch?v=yXl6y3X_tX0"
+          )
+          labels=(GQ_native PBS_native Cineuropa Vimeo_Lisbon CBS_native BFI_YouTube Fashion_YouTube GQ_YouTube)
+          for i in "${!urls[@]}"; do
+            echo "=== PROBE ${labels[$i]} ==="
+            timeout 50 /tmp/malkovich-probe-venv/bin/yt-dlp \
+              --skip-download --no-playlist --no-warnings \
+              --print "EXTRACTOR=%(extractor)s DURATION=%(duration)s TITLE=%(title)s" \
+              "${urls[$i]}" 2>&1 | tail -n 13
+            rc=${PIPESTATUS[0]}
+            echo "RESULT ${labels[$i]} exit_code=${rc}"
+          done
