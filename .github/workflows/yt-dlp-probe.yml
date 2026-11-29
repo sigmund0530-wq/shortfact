@@ -1,4 +1,4 @@
-name: Free YouTube extraction probe
+name: Free licensed source clip probe
 on:
   push:
     branches: [main]
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  youtube-extraction:
+  vimeo-clip:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -20,30 +20,33 @@ jobs:
           /tmp/ytdlp-venv/bin/pip install --disable-pip-version-check --upgrade yt-dlp
           /tmp/ytdlp-venv/bin/yt-dlp --version
 
-      - name: Download 3-second sample of CC BY Blender Spring film
+      - name: Extract 3-second licensed Vimeo source
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p out
+          mkdir -p clips/spring
           /tmp/ytdlp-venv/bin/yt-dlp --no-playlist --no-progress --socket-timeout 12 --retries 1 --fragment-retries 1 \
-            -f 'b[height<=360]/bv*[height<=360]+ba/b' \
+            -f 'b[ext=mp4][height<=360]/b[height<=360]/best' \
             --download-sections '*00:00:00-00:00:03' \
-            --merge-output-format mp4 \
-            -o 'out/%(id)s.%(ext)s' \
-            'https://www.youtube.com/watch?v=WhWc3b3KhnY'
-          video="$(find out -maxdepth 1 -type f -size +1024c | head -n 1)"
-          if [ -z "$video" ]; then
-            echo 'FAIL: no nonempty downloaded video'
+            --remux-video mp4 \
+            -o 'clips/spring/spring-vimeo-000000-000003.%(ext)s' \
+            'https://vimeo.com/325910798'
+          clip="$(find clips/spring -maxdepth 1 -type f -name '*.mp4' -size +1024c | head -n 1)"
+          if [ -z "$clip" ]; then
+            echo 'FAIL: No nonempty MP4 clip generated'
             exit 1
           fi
-          ffprobe -v error -show_entries format=duration,size -of default=noprint_wrappers=1 "$video"
-          printf 'Source: Blender Studio Spring\nLicense: CC BY 4.0\nOfficial project: https://studio.blender.org/projects/spring/pages/about/\nYouTube: https://www.youtube.com/watch?v=WhWc3b3KhnY\n' > out/attribution.txt
+          duration="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$clip")"
+          bytes="$(wc -c < "$clip")"
+          python3 -c 'import sys; d=float(sys.argv[1]); assert 1 <= d <= 8, f"Unexpected clip duration: {d}"' "$duration"
+          echo "VERIFIED: clip=$clip duration=$duration seconds bytes=$bytes"
+          printf 'Film: Spring, Blender Studio\nSource: https://vimeo.com/325910798\nLicense: CC BY 4.0\nAttribution: https://studio.blender.org/projects/spring/pages/about/\nClip range: 00:00:00-00:00:03\n' > clips/spring/source.txt
 
-      - name: Upload verified sample for review
+      - name: Upload licensed video clip
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: youtube-spring-3s-verified
-          path: out/
+          name: licensed-spring-3s-clip
+          path: clips/
           if-no-files-found: error
           retention-days: 1
