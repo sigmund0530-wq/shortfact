@@ -31,6 +31,9 @@ jobs:
         run: |
           python3 -m venv /tmp/ydl
           /tmp/ydl/bin/pip install --quiet --upgrade yt-dlp
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          /tmp/ydl/bin/pip install --quiet curl_cffi
           ffmpeg -version | head -1
       - name: Download source temporarily and produce limited review excerpt
         shell: bash
@@ -42,13 +45,25 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p intake selected
-          /tmp/ydl/bin/yt-dlp --no-playlist --no-warnings --retries 3 --fragment-retries 3 \
-            -f 'b[height<=480]/bv*[height<=480]+ba/best' -S 'res:480,ext:mp4:m4a' \
-            --merge-output-format mp4 --remux-video mp4 --max-filesize 450M \
-            -o 'intake/%(id)s.%(ext)s' "$TARGET_URL"
+          if [ "$TARGET_ID" = "GQ_2024" ]; then
+            /tmp/ydl/bin/yt-dlp --no-playlist --no-warnings --retries 3 \
+              --download-sections "*00:07:52-00:10:30" --force-keyframes-at-cuts \
+              -S 'res:480,ext:mp4:m4a' -f 'b[height<=480]/best' \
+              --merge-output-format mp4 --remux-video mp4 \
+              -o 'intake/%(id)s.%(ext)s' "$TARGET_URL"
+            CUT_FROM='00:00:00'
+          else
+            extra=()
+            if [ "$TARGET_ID" = "CBS_2026" ]; then extra=(--impersonate chrome); fi
+            /tmp/ydl/bin/yt-dlp --no-playlist --no-warnings --retries 3 --fragment-retries 3 \
+              "${extra[@]}" -f 'b[height<=480]/bv*[height<=480]+ba/best' -S 'res:480,ext:mp4:m4a' \
+              --merge-output-format mp4 --remux-video mp4 --max-filesize 450M \
+              -o 'intake/%(id)s.%(ext)s' "$TARGET_URL"
+            CUT_FROM="$TARGET_FROM"
+          fi
           src="$(find intake -maxdepth 1 -type f -name '*.mp4' -print -quit)"
           test -n "$src"
-          ffmpeg -nostdin -hide_banner -v error -y -ss "$TARGET_FROM" -i "$src" \
+          ffmpeg -nostdin -hide_banner -v error -y -ss "$CUT_FROM" -i "$src" \
             -t "$TARGET_LENGTH" -vf 'scale=854:480:force_original_aspect_ratio=decrease,pad=854:480:(ow-iw)/2:(oh-ih)/2,setsar=1' \
             -c:v libx264 -preset veryfast -crf 23 -c:a aac -b:a 128k \
             -movflags +faststart "selected/${TARGET_ID}_review.mp4"
