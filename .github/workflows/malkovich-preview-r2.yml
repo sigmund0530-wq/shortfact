@@ -1,0 +1,57 @@
+name: Upload Malkovich iPhone MP4 to a private unlisted R2 preview
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/malkovich-preview-r2.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Retrieve the already-rendered iPhone MP4 from GitHub Actions
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 46267332106
+          name: MALKOVICH-iPHONE-KR-EN-MP4
+          path: video
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Upload 78 MB unchanged MP4 using short-lived GitHub OIDC identity
+        env:
+          TARGET: https://malkovich-review-preview.sigmund0530.workers.dev/upload
+          AUDIENCE: malkovich-preview-r2-20261129
+        shell: bash
+        run: |
+          set -euo pipefail
+          file="video/MALKOVICH_iPhone_KR_EN_13m51.mp4"
+          test -f "$file"
+          test "$(stat -c%s "$file")" -eq 78012295
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}"
+          response="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUDIENCE}")"
+          oidc="$(jq -r '.value // empty' <<< "$response")"
+          test -n "$oidc"
+          echo "::add-mask::$oidc"
+          curl --fail --show-error --silent --max-time 900 \
+            --request PUT \
+            -H "Authorization: Bearer $oidc" \
+            -H "Content-Type: video/mp4" \
+            --data-binary @"$file" \
+            "$TARGET"
+      - name: Verify Safari range playback response
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="https://malkovich-review-preview.sigmund0530.workers.dev/v/d9418be1-271f-48a5-b2fb-623d1932f1bb/MALKOVICH_iPhone_KR_EN_13m51.mp4"
+          curl --fail --silent --show-error -D /tmp/malkovich-range-headers \
+            -H "Range: bytes=0-1" --output /tmp/malkovich-first-two "$url"
+          test "$(wc -c </tmp/malkovich-first-two)" -eq 2
+          grep -qi '^HTTP/.* 206' /tmp/malkovich-range-headers
+          grep -qi '^content-type: video/mp4' /tmp/malkovich-range-headers
+          grep -qi '^content-range: bytes 0-1/78012295' /tmp/malkovich-range-headers
+          echo "Verified live 206 Partial Content, video/mp4, 78,012,295 bytes."
