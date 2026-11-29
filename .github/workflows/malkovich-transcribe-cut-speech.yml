@@ -1,0 +1,80 @@
+name: John Malkovich source audio transcripts
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/malkovich-transcribe-cut-speech.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  transcribe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Download original-publisher editorial excerpts
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 46261882878
+          name: malkovich-gq-six-chapters
+          path: clips/gq
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 46261672364
+          name: malkovich-cbs-review
+          path: clips/cbs
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 46261672364
+          name: malkovich-pbs-review
+          path: clips/pbs
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install Whisper speech recognizer
+        run: |
+          python3 -m venv /tmp/asr
+          /tmp/asr/bin/pip install --quiet faster-whisper
+      - name: Transcribe English speech and attempt Korean helper translations
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p transcripts
+          /tmp/asr/bin/python - <<'PY'
+          import json, pathlib, urllib.parse, urllib.request, time
+          from faster_whisper import WhisperModel
+          model=WhisperModel('base.en', device='cpu', compute_type='int8')
+          output={}
+          for path in sorted(pathlib.Path('clips').glob('**/*_review.mp4')):
+              print('TRANSCRIBE',path,flush=True)
+              segments, info = model.transcribe(str(path),language='en',beam_size=3,vad_filter=True,condition_on_previous_text=False)
+              items=[{'start':round(s.start,3),'end':round(s.end,3),'text':s.text.strip()} for s in segments if s.text.strip()]
+              output[path.stem]=items
+              (pathlib.Path('transcripts')/(path.stem+'.json')).write_text(json.dumps(items,ensure_ascii=False,indent=2),encoding='utf-8')
+              (pathlib.Path('transcripts')/(path.stem+'.txt')).write_text('\n'.join(f'{s["start"]:07.2f}-{s["end"]:07.2f} {s["text"]}' for s in items),encoding='utf-8')
+              print('SEGMENTS',path.stem,len(items),flush=True)
+          pathlib.Path('transcripts/ALL_TRANSCRIPTS.json').write_text(json.dumps(output,ensure_ascii=False,indent=2),encoding='utf-8')
+          # Machine assistance, not a verified human translation.
+          for stem,items in output.items():
+              arr=[]
+              for item in items:
+                  it=item.copy()
+                  q=urllib.parse.urlencode({'client':'gtx','sl':'en','tl':'ko','dt':'t','q':item['text']})
+                  try:
+                      req=urllib.request.Request('https://translate.googleapis.com/translate_a/single?'+q,headers={'User-Agent':'Mozilla/5.0'})
+                      with urllib.request.urlopen(req,timeout=9) as resp:
+                          data=json.load(resp)
+                      it['ko_auto']=''.join(p[0] or '' for p in data[0] if p and p[0])
+                  except Exception:
+                      it['ko_auto']=''
+                  arr.append(it)
+              (pathlib.Path('transcripts')/(stem+'.bilingual.json')).write_text(json.dumps(arr,ensure_ascii=False,indent=2),encoding='utf-8')
+              print('TRANSLATED',stem,sum(bool(z['ko_auto']) for z in arr),len(arr),flush=True)
+          PY
+      - name: Upload transcript and translation working data
+        uses: actions/upload-artifact@v4
+        with:
+          name: malkovich-source-transcripts
+          path: transcripts/
+          retention-days: 1
+          if-no-files-found: error
