@@ -1,0 +1,57 @@
+name: Malkovich v3 requested B-roll acquisition test
+
+on:
+  push:
+    branches: [malkovich-v3]
+    paths:
+      - .github/workflows/malkovich-v3-source-test.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install media tools
+        run: |
+          python3 -m venv /tmp/malkovich-ydl
+          /tmp/malkovich-ydl/bin/pip install -q -U 'yt-dlp[default,curl-cffi]'
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+      - name: Probe and retrieve two supplied scene clips for internal review
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p acquired
+          printf 'id\turl\tstatus\n' > acquired/RESULTS.tsv
+          for id in HPeattKV74A EV1nHu9tYTw; do
+            url="https://www.youtube.com/watch?v=${id}"
+            echo "Checking $id"
+            if timeout 160s /tmp/malkovich-ydl/bin/yt-dlp \
+              --no-playlist --no-warnings --retries 1 --fragment-retries 1 \
+              --socket-timeout 12 --js-runtimes node \
+              --remote-components ejs:github \
+              -f 'bv*[height<=720]+ba/b[height<=720]' \
+              --merge-output-format mp4 --max-filesize 200M \
+              -o "acquired/${id}.%(ext)s" "$url"; then
+              printf '%s\t%s\tok\n' "$id" "$url" >> acquired/RESULTS.tsv
+            else
+              printf '%s\t%s\tfailed\n' "$id" "$url" >> acquired/RESULTS.tsv
+            fi
+          done
+          ls -lh acquired/
+          for f in acquired/*.mp4; do
+            test -f "$f" || continue
+            ffprobe -v error -show_entries format=duration,size -of csv=p=0 "$f" || true
+          done
+      - name: Upload internal-review acquisition evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: malkovich-v3-two-source-probe
+          path: acquired/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
