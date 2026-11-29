@@ -12,8 +12,14 @@ permissions:
 jobs:
   public-source-clip:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
+      - name: Install FFmpeg and FFprobe
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          ffmpeg -version | head -n 1
+
       - name: Fetch CC BY short-film source from Wikimedia Commons
         shell: bash
         run: |
