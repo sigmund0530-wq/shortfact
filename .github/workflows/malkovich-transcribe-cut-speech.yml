@@ -41,13 +41,16 @@ jobs:
           set -euo pipefail
           mkdir -p transcripts
           /tmp/asr/bin/python - <<'PY'
-          import json, pathlib, urllib.parse, urllib.request, time
+          import json, pathlib, urllib.parse, urllib.request, time, subprocess
+          import numpy as np
           from faster_whisper import WhisperModel
           model=WhisperModel('base.en', device='cpu', compute_type='int8')
           output={}
           for path in sorted(pathlib.Path('clips').glob('**/*_review.mp4')):
               print('TRANSCRIBE',path,flush=True)
-              segments, info = model.transcribe(str(path),language='en',beam_size=3,vad_filter=True,condition_on_previous_text=False)
+              raw=subprocess.run(['ffmpeg','-nostdin','-v','error','-i',str(path),'-ar','16000','-ac','1','-f','f32le','pipe:1'],check=True,capture_output=True).stdout
+              pcm=np.frombuffer(raw,dtype=np.float32)
+              segments, info = model.transcribe(pcm,language='en',beam_size=3,vad_filter=True,condition_on_previous_text=False)
               items=[{'start':round(s.start,3),'end':round(s.end,3),'text':s.text.strip()} for s in segments if s.text.strip()]
               output[path.stem]=items
               (pathlib.Path('transcripts')/(path.stem+'.json')).write_text(json.dumps(items,ensure_ascii=False,indent=2),encoding='utf-8')
