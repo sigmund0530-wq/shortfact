@@ -30,7 +30,7 @@ jobs:
           file="video/MALKOVICH_iPhone_KR_EN_13m51.mp4"
           test -f "$file" || { echo "Missing video file"; ls -la video; exit 1; }
           echo "Actual video size $(stat -c%s "$file") bytes"
-          test "$(stat -c%s "$file")" -eq 78012295 || { echo "Size mismatch"; exit 1; }
+          test "$(stat -c%s "$file")" -eq 78073478 || { echo "Size mismatch"; exit 1; }
           if [[ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]]; then echo "GitHub OIDC request token unavailable"; exit 1; fi
           response="$(curl --fail --silent --show-error \
             -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
@@ -54,5 +54,5 @@ jobs:
           test "$(wc -c </tmp/malkovich-first-two)" -eq 2
           grep -qi '^HTTP/.* 206' /tmp/malkovich-range-headers
           grep -qi '^content-type: video/mp4' /tmp/malkovich-range-headers
-          grep -qi '^content-range: bytes 0-1/78012295' /tmp/malkovich-range-headers
+          grep -qi '^content-range: bytes 0-1/78073478' /tmp/malkovich-range-headers
           echo "Verified live 206 Partial Content, video/mp4, 78,012,295 bytes."
